@@ -2,11 +2,15 @@ package kr.asmbl.projectilesync;
 
 import com.comphenix.protocol.ProtocolLibrary;
 import com.comphenix.protocol.ProtocolManager;
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 
@@ -14,10 +18,13 @@ import org.bukkit.util.Vector;
  * 빠른 투사체(축마다 3.9 블록/틱을 넘는 것)의 진짜 위치 · 속도를 projectile_sync 모드가 있는 클라에 보낸다.
  *
  * <p>바닐라 패킷은 그대로 둔다 — 모드 없는 클라는 지금과 같다. 진짜 값은 바닐라 패킷이 이미 연결에 오른 뒤
- * 다음 틱 시작에 보내므로 늘 그 뒤에 도착한다. 1틱 늦는 만큼 어긋난 자리는 위치를 함께 보내 맞춘다.
+ * <b>같은 틱 끝</b>에 보내므로 늘 그 뒤에, 거의 같은 때 도착한다(다음 틱 시작이면 틱 사이 쉬는 시간만큼 — 약 50ms ·
+ * 60fps 로 2 ~ 3 프레임 — 클라가 잘린 속도로 그려 «발사 직후 휨» 이 보였다 · M72 🎬 영상).
+ * 리스너 안에서 바로 보내지 않는 까닭: 리스너는 바닐라 패킷을 보내는 도중에 불린다 — 그 자리에서 보내면 우리 것이 먼저 갈 수 있다
+ * (생성 패킷보다 먼저 가면 클라에 엔티티가 아직 없어 버려진다).
  * 모드 없는 클라에는 Bukkit 이 채널을 안 보내니 아무것도 가지 않는다.
  */
-public final class ProjectileSyncPlugin extends JavaPlugin {
+public final class ProjectileSyncPlugin extends JavaPlugin implements Listener {
 
     private final MotionQueue queue = new MotionQueue();
     private ProtocolManager protocol;
@@ -30,7 +37,12 @@ public final class ProjectileSyncPlugin extends JavaPlugin {
         protocol = ProtocolLibrary.getProtocolManager();
         getServer().getMessenger().registerOutgoingPluginChannel(this, MotionCodec.CHANNEL);
         protocol.addPacketListener(new MotionListener(this, queue));
-        Bukkit.getScheduler().runTaskTimer(this, this::drain, 1L, 1L);
+        getServer().getPluginManager().registerEvents(this, this);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onTickEnd(ServerTickEndEvent event) {
+        drain();
     }
 
     @Override
@@ -41,7 +53,7 @@ public final class ProjectileSyncPlugin extends JavaPlugin {
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
     }
 
-    /** 메인 스레드 · 매 틱 시작 */
+    /** 메인 스레드 · 매 틱 끝 */
     private void drain() {
         if (queue.size() == 0) {
             return;
