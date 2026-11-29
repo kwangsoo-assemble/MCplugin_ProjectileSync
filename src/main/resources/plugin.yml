@@ -1,0 +1,6 @@
+name: ProjectileSync
+version: ${project.version}
+main: kr.asmbl.projectilesync.ProjectileSyncPlugin
+api-version: '1.21'
+depend: [ProtocolLib]
+description: Sends the true motion of fast projectiles to clients with the projectile_sync mod
